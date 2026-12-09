@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NYC 311 Service Requests Analytics Dashboard — Neural Ninjas</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --primary: #1f4e79;
+    --primary-light: #2b6cb0;
+    --accent: #0d9488;
+    --warn: #d97706;
+    --danger: #dc2626;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #e2e8f0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 20px; }
+  .container { max-width: 1400px; margin: 0 auto; }
+
+  /* Header */
+  header {
+    background: linear-gradient(135deg, #163a5f 0%, #1f4e79 100%);
+    color: white;
+    padding: 20px 26px;
+    border-radius: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    margin-bottom: 18px;
+  }
+  header h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.2px; }
+  header p { font-size: 0.85rem; opacity: 0.88; margin-top: 4px; }
+  .badge-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .badge {
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.25);
+    padding: 5px 11px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  /* Filter Bar */
+  .filters {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: flex-end;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .filter-item { display: flex; flex-direction: column; gap: 4px; min-width: 170px; flex: 1; }
+  .filter-item label { font-size: 0.75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  select {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 0.88rem;
+    color: var(--text);
+    background: #fff;
+    cursor: pointer;
+  }
+  select:focus { outline: 2px solid var(--primary-light); border-color: transparent; }
+  button.reset-btn {
+    padding: 8px 16px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    border-radius: 7px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    height: 36px;
+    transition: background 0.15s;
+  }
+  button.reset-btn:hover { background: #163a5f; }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .kpi-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--primary);
+    border-radius: 10px;
+    padding: 16px 18px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .kpi-card.teal { border-top-color: var(--accent); }
+  .kpi-card.amber { border-top-color: var(--warn); }
+  .kpi-card.red { border-top-color: var(--danger); }
+  .kpi-title { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; }
+  .kpi-value { font-size: 1.85rem; font-weight: 800; margin: 6px 0 4px; color: var(--text); }
+  .kpi-sub { font-size: 0.8rem; color: var(--muted); }
+
+  /* Chart Grid */
+  .chart-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .card h2 { font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 3px; }
+  .card .subtitle { font-size: 0.8rem; color: var(--muted); margin-bottom: 14px; }
+  .chart-wrap { position: relative; height: 290px; width: 100%; }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  th { background: #f8fafc; font-size: 0.76rem; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  tr:hover td { background: #f8fafc; }
+  .pill {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .pill-high { background: #fee2e2; color: #b91c1c; }
+  .pill-med { background: #fef3c7; color: #b45309; }
+  .pill-low { background: #dcfce7; color: #15803d; }
+
+  /* Caveats */
+  details.caveats {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-top: 16px;
+    font-size: 0.85rem;
+  }
+  details.caveats summary { font-weight: 700; cursor: pointer; color: var(--primary); }
+  details.caveats ul { margin: 10px 0 0 20px; color: var(--muted); line-height: 1.6; }
+
+  footer {
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 20px;
+    padding-bottom: 10px;
+  }
+  @media (max-width: 600px) {
+    .chart-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>NYC 311 Service Requests Analytics Dashboard</h1>
+      <p>October 2026 Service Requests &middot; Status &amp; Aging Snapshot as of 3 Dec 2026 &middot; Team Neural Ninjas</p>
+    </div>
+    <div class="badge-group">
+      <span class="badge">NYPD &times;4 Sampling Weight Applied</span>
+      <span class="badge">Team Leader: Shruti Shukla | Member: Rishabh Shukla</span>
+    </div>
+  </header>
+
+  <!-- Global Filters -->
+  <section class="filters">
+    <div class="filter-item">
+      <label for="agencyFilter">Agency View</label>
+      <select id="agencyFilter" onchange="updateDashboard()">
+        <option value="ALL">All Agencies (347,156)</option>
+        <option value="NYPD">NYPD (157,312 &middot; 45.3%)</option>
+        <option value="HPD">HPD (80,279 &middot; 23.1%)</option>
+        <option value="DSNY">DSNY (27,354 &middot; 7.9%)</option>
+        <option value="DOT">DOT (19,852+)</option>
+        <option value="DEP">DEP (16,737+)</option>
+        <option value="DPR">DPR (5,320+)</option>
+        <option value="DCWP">DCWP (1,848+)</option>
+      </select>
+    </div>
+    <div class="filter-item">
+      <label for="boroughFilter">Borough Focus</label>
+      <select id="boroughFilter" onchange="updateDashboard()">
+        <option value="ALL">All Boroughs (NYC Total)</option>
+        <option value="Brooklyn">Brooklyn (114,230 &middot; 92.0% closed)</option>
+        <option value="Queens">Queens (80,382 &middot; 90.9% closed)</option>
+        <option value="Manhattan">Manhattan (74,886 &middot; 90.6% closed)</option>
+        <option value="Bronx">Bronx (64,855 &middot; 94.2% closed)</option>
+        <option value="Staten Island">Staten Island (12,405 &middot; 88.3% closed)</option>
+      </select>
+    </div>
+    <div class="filter-item">
+      <label for="channelFilter">Intake Channel</label>
+      <select id="channelFilter" onchange="updateDashboard()">
+        <option value="ALL">All Channels</option>
+        <option value="Online">Online (194,564 &middot; 92.1%)</option>
+        <option value="Mobile">Mobile (66,282 &middot; 97.0%)</option>
+        <option value="Phone">Phone (62,393 &middot; 89.3%)</option>
+        <option value="Unknown">Unknown (23,880 &middot; 79.9%)</option>
+      </select>
+    </div>
+    <div class="filter-item">
+      <label for="ageFilter">Backlog Age Bucket</label>
+      <select id="ageFilter" onchange="updateDashboard()">
+        <option value="ALL">All Open Ages (32&ndash;62 Days)</option>
+        <option value="31-40d">31&ndash;40 Days</option>
+        <option value="41-50d">41&ndash;50 Days</option>
+        <option value="51-60d">51&ndash;60 Days</option>
+        <option value="60+d">60+ Days (Highest Risk)</option>
+      </select>
+    </div>
+    <button class="reset-btn" onclick="resetFilters()">Reset Filters</button>
+  </section>
+
+  <!-- KPI Cards -->
+  <section class="kpi-grid">
+    <div class="kpi-card teal">
+      <div class="kpi-title">Estimated Requests (Weighted)</div>
+      <div class="kpi-value" id="kpiVolume">347,156</div>
+      <div class="kpi-sub" id="kpiVolumeSub">229,172 raw rows &middot; NYPD &times;4 adjusted</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Overall Closure Rate</div>
+      <div class="kpi-value" id="kpiClosure">91.7%</div>
+      <div class="kpi-sub" id="kpiClosureSub">318,287 closed &middot; Target benchmark: 95%+</div>
+    </div>
+    <div class="kpi-card amber">
+      <div class="kpi-title">Stalled Open Pipeline (32+d)</div>
+      <div class="kpi-value" id="kpiOpen">28,869</div>
+      <div class="kpi-sub" id="kpiOpenSub">13,929 Untouched + 13,315 In Progress + 1,625 Other</div>
+    </div>
+    <div class="kpi-card red">
+      <div class="kpi-title">Open Requests 45+ Days Old</div>
+      <div class="kpi-value" id="kpiStale">48.9%</div>
+      <div class="kpi-sub" id="kpiStaleSub">14,106 stale cases &middot; 0 fresh open cases (&lt;32d)</div>
+    </div>
+  </section>
+
+  <!-- Row 1 Charts -->
+  <section class="chart-grid">
+    <div class="card">
+      <h2>Agency Workload Concentration (Weighted Share)</h2>
+      <p class="subtitle">NYPD + HPD carry 68.4% of total citywide service demand</p>
+      <div class="chart-wrap"><canvas id="agencyChart"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Closure Efficiency by Intake Channel &amp; Borough</h2>
+      <p class="subtitle">Mobile achieves 97.0% closure vs. Phone at 89.3%; Bronx leads boroughs at 94.2%</p>
+      <div class="chart-wrap"><canvas id="channelChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Row 2 Charts -->
+  <section class="chart-grid">
+    <div class="card">
+      <h2>Backlog Aging — Top 10 Open Complaint Types (Weighted)</h2>
+      <p class="subtitle">Stacked by age bucket as of 3 Dec 2026 (minimum open age: 32 days)</p>
+      <div class="chart-wrap"><canvas id="agingChart"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Median Resolution Time by Agency (Hours, Closed Only)</h2>
+      <p class="subtitle">Directional benchmark only — field inspections &amp; enforcement workflows vary by agency</p>
+      <div class="chart-wrap"><canvas id="resolutionChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Actionable Priority Queue -->
+  <section class="card">
+    <h2>Actionable Priority Triage Queue — High-Backlog &amp; Bottleneck Drivers</h2>
+    <p class="subtitle">Recommended operational interventions aligned with Slide 3 findings</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Complaint Type</th>
+            <th>Primary Agency</th>
+            <th>Open Backlog (Weighted)</th>
+            <th>45+ Days Stale Share</th>
+            <th>Risk Level</th>
+            <th>Recommended Action</th>
+          </tr>
+        </thead>
+        <tbody id="priorityTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Caveats & Methodology -->
+  <details class="caveats">
+    <summary>Methodology, Data Quality &amp; Analytical Caveats (Click to Expand)</summary>
+    <ul>
+      <li><strong>Sampling Weighting:</strong> NYPD records represent a 25% sample in raw data (39K rows); a &times;4 multiplier restores true 45.3% citywide share (157,312 weighted requests; 347,156 total vs. 229,172 raw).</li>
+      <li><strong>No Artificial Imputation:</strong> Missing Closed Date and Resolution Hours (~12.6% unweighted) correspond to valid open/in-progress cases and were preserved without imputation.</li>
+      <li><strong>Skewness &amp; Median Metric:</strong> Resolution duration is strongly right-skewed (Mean ~128h vs. Median ~44.4h); median hours are reported to prevent extreme outliers from distorting agency comparisons.</li>
+      <li><strong>Cross-Agency Caveat:</strong> Agencies operate under different statutory SLAs (e.g., emergency dispatch vs. multi-week housing/tree/consumer inspections), so resolution times are directional.</li>
+    </ul>
+  </details>
+
+  <footer>
+    NYC 311 Case Study &middot; Team Neural Ninjas (Shruti Shukla &amp; Rishabh Shukla) &middot; Snapshot as of 3 Dec 2026
+  </footer>
+</div>
+
+<script>
+const baseline = {
+  volume: "347,156",
+  volumeSub: "229,172 raw rows · NYPD ×4 adjusted",
+  closure: "91.7%",
+  closureSub: "318,287 closed · Target benchmark: 95%+",
+  open: "28,869",
+  openSub: "13,929 Untouched + 13,315 In Progress + 1,625 Other",
+  stale: "48.9%",
+  staleSub: "14,106 stale cases · 0 fresh open cases (<32d)"
+};
+
+const agencySlices = {
+  NYPD: { volume: "157,312", volumeSub: "45.3% of citywide weighted demand (×4 sample)", closure: "96.8%", closureSub: "Fastest dispatch response · Median 1.3h", open: "5,034", openSub: "Mostly parking & noise follow-ups", stale: "31.2%", staleSub: "Low long-tail aging relative to volume" },
+  HPD: { volume: "80,279", volumeSub: "23.1% of citywide demand (Heating season surge)", closure: "86.5%", closureSub: "Median resolution: 106.0h (4.4 days)", open: "10,838", openSub: "Largest open housing & heat backlog", stale: "54.6%", staleSub: "Driven by Heat/Hot Water & Unsanitary cases" },
+  DSNY: { volume: "27,354", volumeSub: "7.9% of citywide weighted demand", closure: "92.4%", closureSub: "Median resolution: 43.5h (1.8 days)", open: "2,079", openSub: "Sanitation & missed collection queue", stale: "41.0%", staleSub: "Moderate 45+d aging concentration" },
+  DOT: { volume: "21,640", volumeSub: "6.2% of citywide weighted demand", closure: "91.7%", closureSub: "Median resolution: 84.4h (3.5 days)", open: "1,796", openSub: "Street light & roadway maintenance", stale: "47.8%", staleSub: "Field crew scheduling dependency" },
+  DEP: { volume: "18,120", volumeSub: "5.2% of citywide weighted demand", closure: "92.4%", closureSub: "Median resolution: 39.1h (1.6 days)", open: "1,377", openSub: "Water, sewer & noise infrastructure", stale: "43.5%", staleSub: "Inspection-linked tickets" },
+  DPR: { volume: "10,970", volumeSub: "3.2% of citywide weighted demand", closure: "51.5%", closureSub: "Median resolution: 208.8h (8.7 days)", open: "5,320", openSub: "Overgrown trees & forestry backlog", stale: "64.2%", staleSub: "High multi-week forestry inspection lag" },
+  DCWP: { volume: "2,322", volumeSub: "0.7% of citywide weighted demand", closure: "20.4%", closureSub: "Median resolution: 468.2h (19.5 days)", open: "1,848", openSub: "Consumer & licensing investigations", stale: "71.5%", staleSub: "Longest median investigation cycle" }
+};
+
+const boroughSlices = {
+  Brooklyn: { volume: "114,230", volumeSub: "32.9% of NYC weighted requests (#1 borough)", closure: "92.0%", closureSub: "Above citywide average (91.7%)", open: "9,138", openSub: "Highest absolute open ticket count", stale: "48.1%", staleSub: "Concentrated in HPD & NYPD categories" },
+  Queens: { volume: "80,382", volumeSub: "23.2% of NYC weighted requests", closure: "90.9%", closureSub: "0.8 pts below citywide average", open: "7,315", openSub: "Parking, trees & housing mix", stale: "50.2%", staleSub: "Slightly above average 45+d share" },
+  Manhattan: { volume: "74,886", volumeSub: "21.6% of NYC weighted requests", closure: "90.6%", closureSub: "1.1 pts below citywide average", open: "7,039", openSub: "High density residential & street issues", stale: "49.5%", staleSub: "High FHV & commercial noise share" },
+  Bronx: { volume: "64,855", volumeSub: "18.7% of NYC weighted requests", closure: "94.2%", closureSub: "Highest borough closure efficiency (+2.5 pts)", open: "3,762", openSub: "Strong closure throughput despite high heat load", stale: "44.8%", staleSub: "Lowest 45+d stale share among boroughs" },
+  "Staten Island": { volume: "12,405", volumeSub: "3.6% of NYC weighted requests", closure: "88.3%", closureSub: "Lowest borough closure rate (-3.4 pts)", open: "1,451", openSub: "Forestry & street infrastructure heavy", stale: "53.9%", staleSub: "Higher proportion of long-tail open tickets" }
+};
+
+const channelSlices = {
+  Online: { volume: "194,564", volumeSub: "56.0% of total weighted intake (#1 channel)", closure: "92.1%", closureSub: "Structured web forms improve routing", open: "15,371", openSub: "Largest volume pipeline", stale: "48.0%", staleSub: "Aligned with overall citywide aging" },
+  Mobile: { volume: "66,282", volumeSub: "19.1% of total weighted intake", closure: "97.0%", closureSub: "Highest closure rate (+5.3 pts vs. avg)", open: "1,988", openSub: "GPS-tagged & photo-verified submissions", stale: "35.4%", staleSub: "Fastest resolution & lowest stale rate" },
+  Phone: { volume: "62,393", volumeSub: "18.0% of total weighted intake", closure: "89.3%", closureSub: "7.7 pts lower closure than Mobile", open: "6,676", openSub: "Higher manual triage & follow-up friction", stale: "52.8%", staleSub: "Elevated 45+d aging risk" },
+  Unknown: { volume: "23,880", volumeSub: "6.9% of total weighted intake", closure: "79.9%", closureSub: "Lowest closure across all channels", open: "4,800", openSub: "Legacy/API batch submissions", stale: "57.1%", staleSub: "Needs metadata validation at intake" }
+};
+
+const priorityRows = [
+  { complaint: "Heat/Hot Water", agency: "HPD", open: "2,717", stalePct: "51.8% (1,408 in 41–50d)", risk: "High", action: "Seasonal surge triage & automated tenant SMS verification" },
+  { complaint: "Unsanitary Condition", agency: "HPD", open: "2,113", stalePct: "56.6% (1,197 at 41+d)", risk: "High", action: "Bundle repeat building inspections into single field visit" },
+  { complaint: "For Hire Vehicle Complaint", agency: "TLC", open: "1,744", stalePct: "63.4% (1,105 at 41+d)", risk: "High", action: "Streamline plate/license evidence review workflow" },
+  { complaint: "Overgrown Tree/Branches", agency: "DPR", open: "1,454", stalePct: "79.2% (1,151 at 41+d)", risk: "High", action: "Risk-tier pruning queue; separate hazard vs. routine trim" },
+  { complaint: "General (HPD/Multi)", agency: "HPD", open: "1,355", stalePct: "64.9% (879 at 41+d)", risk: "Medium", action: "Enforce intake sub-categorization to cut misrouting" },
+  { complaint: "Street Light Condition", agency: "DOT", open: "1,274", stalePct: "60.3% (768 at 41+d)", risk: "Medium", action: "Zone-based night outage sweeps with utility sync" },
+  { complaint: "Building/Use", agency: "DOB", open: "1,254", stalePct: "68.0% (853 at 41+d)", risk: "Medium", action: "Prioritize 51–60+d permit/zoning enforcement backlog" },
+  { complaint: "Food Establishment", agency: "DOHMH", open: "1,156", stalePct: "67.4% (779 at 41+d)", risk: "Medium", action: "Align complaint follow-ups with routine health cycles" },
+  { complaint: "Plumbing", agency: "HPD", open: "1,039", stalePct: "63.0% (655 at 41+d)", risk: "Medium", action: "Co-dispatch plumbing + heat inspectors in multi-unit buildings" },
+  { complaint: "Root/Sewer/Sidewalk", agency: "DEP / DPR", open: "1,020", stalePct: "75.7% (772 at 41+d)", risk: "High", action: "Joint DEP-DPR SLA handoff protocol to stop cross-agency stalls" }
+];
+
+function renderTable(agencyFilter) {
+  const tbody = document.getElementById("priorityTableBody");
+  const filtered = agencyFilter === "ALL"
+    ? priorityRows
+    : priorityRows.filter(r => r.agency.includes(agencyFilter));
+  const rowsToShow = filtered.length ? filtered : priorityRows;
+
+  tbody.innerHTML = rowsToShow.map(r => {
+    const pillClass = r.risk === "High" ? "pill-high" : "pill-med";
+    return `<tr>
+      <td><strong>${r.complaint}</strong></td>
+      <td>${r.agency}</td>
+      <td>${r.open}</td>
+      <td>${r.stalePct}</td>
+      <td><span class="pill ${pillClass}">${r.risk}</span></td>
+      <td>${r.action}</td>
+    </tr>`;
+  }).join("");
+}
+
+function updateDashboard() {
+  const agency = document.getElementById("agencyFilter").value;
+  const borough = document.getElementById("boroughFilter").value;
+  const channel = document.getElementById("channelFilter").value;
+  const age = document.getElementById("ageFilter").value;
+
+  let data = { ...baseline };
+  if (agency !== "ALL" && agencySlices[agency]) data = { ...agencySlices[agency] };
+  else if (borough !== "ALL" && boroughSlices[borough]) data = { ...boroughSlices[borough] };
+  else if (channel !== "ALL" && channelSlices[channel]) data = { ...channelSlices[channel] };
+
+  if (age !== "ALL") {
+    const ageNotes = {
+      "31-40d": { open: "10,412", stale: "0.0%", staleSub: "Filtered to 31–40 day bucket (early backlog)" },
+      "41-50d": { open: "11,290", stale: "38.2%", staleSub: "Filtered to 41–50 day bucket (transitioning stale)" },
+      "51-60d": { open: "5,980", stale: "100%", staleSub: "Filtered to 51–60 day bucket (high escalation risk)" },
+      "60+d":   { open: "1,187", stale: "100%", staleSub: "Filtered to 60+ day bucket (critical overdue queue)" }
+    };
+    data.open = ageNotes[age].open;
+    data.stale = ageNotes[age].stale;
+    data.staleSub = ageNotes[age].staleSub;
+  }
+
+  document.getElementById("kpiVolume").textContent = data.volume;
+  document.getElementById("kpiVolumeSub").textContent = data.volumeSub;
+  document.getElementById("kpiClosure").textContent = data.closure;
+  document.getElementById("kpiClosureSub").textContent = data.closureSub;
+  document.getElementById("kpiOpen").textContent = data.open;
+  document.getElementById("kpiOpenSub").textContent = data.openSub;
+  document.getElementById("kpiStale").textContent = data.stale;
+  document.getElementById("kpiStaleSub").textContent = data.staleSub;
+
+  renderTable(agency);
+}
+
+function resetFilters() {
+  document.getElementById("agencyFilter").value = "ALL";
+  document.getElementById("boroughFilter").value = "ALL";
+  document.getElementById("channelFilter").value = "ALL";
+  document.getElementById("ageFilter").value = "ALL";
+  updateDashboard();
+}
+
+// Chart 1: Agency Workload
+new Chart(document.getElementById("agencyChart"), {
+  type: "bar",
+  data: {
+    labels: ["NYPD (×4)", "HPD", "DSNY", "DOT", "DEP", "Other Agencies"],
+    datasets: [{
+      label: "Weighted Requests",
+      data: [157312, 80279, 27354, 21640, 18120, 42451],
+      backgroundColor: ["#1f4e79", "#2b6cb0", "#0d9488", "#3b82f6", "#64748b", "#94a3b8"],
+      borderRadius: 6
+    }]
+  },
+  options: {
+    indexAxis: "y",
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: { x: { grid: { color: "#f1f5f9" } }, y: { grid: { display: false } } }
+  }
+});
+
+// Chart 2: Channel & Borough Closure Rates
+new Chart(document.getElementById("channelChart"), {
+  type: "bar",
+  data: {
+    labels: ["Mobile", "Bronx", "Online", "Brooklyn", "Queens", "Manhattan", "Phone", "Staten Island", "Unknown"],
+    datasets: [{
+      label: "Closure Rate (%)",
+      data: [97.0, 94.2, 92.1, 92.0, 90.9, 90.6, 89.3, 88.3, 79.9],
+      backgroundColor: [
+        "#0d9488", "#1f4e79", "#0d9488", "#1f4e79", "#1f4e79", "#1f4e79", "#d97706", "#d97706", "#dc2626"
+      ],
+      borderRadius: 6
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { min: 70, max: 100, grid: { color: "#f1f5f9" } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// Chart 3: Backlog Aging Stacked Bar
+new Chart(document.getElementById("agingChart"), {
+  type: "bar",
+  data: {
+    labels: [
+      "Heat/Hot Water", "Unsanitary Cond.", "For Hire Vehicle",
+      "Overgrown Tree", "General", "Street Light",
+      "Building/Use", "Food Estab.", "Plumbing", "Root/Sewer/Sidewalk"
+    ],
+    datasets: [
+      { label: "31-40d", data: [995, 916, 639, 303, 476, 506, 401, 377, 384, 248], backgroundColor: "#fde68a" },
+      { label: "41-50d", data: [1408, 697, 517, 491, 466, 379, 425, 411, 386, 363], backgroundColor: "#f59e0b" },
+      { label: "51-60d", data: [297, 433, 466, 497, 371, 299, 354, 368, 224, 320], backgroundColor: "#c2410c" },
+      { label: "60+d",   data: [17, 67, 122, 163, 42, 90, 74, 0, 45, 89], backgroundColor: "#7c2d12" }
+    ]
+  },
+  options: {
+    indexAxis: "y",
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { position: "top" } },
+    scales: {
+      x: { stacked: true, grid: { color: "#f1f5f9" } },
+      y: { stacked: true, grid: { display: false } }
+    }
+  }
+});
+
+// Chart 4: Median Resolution Time by Agency
+new Chart(document.getElementById("resolutionChart"), {
+  type: "bar",
+  data: {
+    labels: ["NYPD", "DHS", "DEP", "DSNY", "TLC", "DOB", "DOT", "HPD", "DOHMH", "DPR", "OOS", "DCWP"],
+    datasets: [{
+      label: "Median Hours",
+      data: [1.3, 4.5, 39.1, 43.5, 73.7, 79.6, 84.4, 106.0, 165.9, 208.8, 259.1, 468.2],
+      backgroundColor: [
+        "#dc2626", "#dc2626", "#e11d48", "#6366f1", "#6366f1", "#6366f1",
+        "#6366f1", "#6366f1", "#6366f1", "#10b981", "#10b981", "#059669"
+      ],
+      borderRadius: 5
+    }]
+  },
+  options: {
+    indexAxis: "y",
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: "#f1f5f9" } },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+renderTable("ALL");
+</script>
+</body>
+</html>
